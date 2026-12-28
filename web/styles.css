@@ -39,8 +39,8 @@
   --series-8: #e66767;
   /* Greyed season lines in the per-player overlay: recessive, still legible. */
   --line-dim: #75746b;
-  /* The live panel is a solid accent surface, so it keeps one red in both
-     themes. White clears 10.3:1 on it and 78% white clears 6.6:1. */
+  /* The dark live panel is a solid accent surface. White clears 10.3:1 on it and
+     78% white clears 6.6:1. */
   --live-bg: #7a1f1a;
   --live-bg-deep: #4e1512;
   --live-ink: #ffffff;
@@ -87,11 +87,11 @@
   --series-7: #4a3aa7;
   --series-8: #e34948;
   --line-dim: #8f8d84;
-  --live-bg: #7a1f1a;
-  --live-bg-deep: #4e1512;
-  --live-ink: #ffffff;
-  --live-ink-soft: rgba(255, 255, 255, 0.78);
-  --live-hairline: rgba(255, 255, 255, 0.14);
+  --live-bg: #fff1ec;
+  --live-bg-deep: #fff1ec;
+  --live-ink: var(--text-primary);
+  --live-ink-soft: var(--text-secondary);
+  --live-hairline: var(--border);
   --segment-track: #e7e4db;
   --segment-active: #ffffff;
   --delta-up: #0f7a33;
@@ -201,6 +201,26 @@ h3 {
   border-radius: 4px;
 }
 
+::view-transition-old(root) {
+  animation: theme-fade-out 180ms ease both;
+}
+
+::view-transition-new(root) {
+  animation: theme-fade-in 180ms ease both;
+}
+
+@keyframes theme-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes theme-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* --- masthead -------------------------------------------------------------- */
 .site-header {
   border-bottom: 1px solid var(--border);
@@ -215,7 +235,7 @@ h3 {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  max-width: 1240px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 18px 24px;
 }
@@ -232,6 +252,10 @@ h3 {
   width: 34px;
   height: 34px;
   object-fit: contain;
+}
+
+:root[data-theme="light"] .brand img {
+  filter: brightness(0);
 }
 
 .brand-text {
@@ -304,7 +328,7 @@ h3 {
 .app-shell {
   flex: 1 0 auto;
   width: 100%;
-  max-width: 1240px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 24px 24px 44px;
   display: flex;
@@ -396,7 +420,8 @@ h3 {
   cursor: pointer;
   transition:
     background 0.16s ease,
-    color 0.16s ease;
+    color 0.16s ease,
+    transform 0.16s ease;
 }
 
 .metric-button:hover:not(.is-active) {
@@ -407,6 +432,7 @@ h3 {
   background: var(--segment-active);
   color: var(--text-primary);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  transform: scale(1.04);
 }
 
 /* --- season run meter ------------------------------------------------------ */
@@ -594,6 +620,12 @@ h3 {
   height: 520px;
 }
 
+@media (min-width: 1081px) {
+  .chart-wrap {
+    height: clamp(520px, calc(100vh - 380px), 820px);
+  }
+}
+
 .chart-svg {
   display: block;
   width: 100%;
@@ -689,7 +721,7 @@ h3 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 344px;
   gap: 18px;
-  /* Stretch, so the rail ends exactly where the chart card ends. */
+  /* The chart fills the row; standings stay content-sized beside it. */
   align-items: stretch;
 }
 
@@ -698,13 +730,14 @@ h3 {
   flex-direction: column;
   gap: 16px;
   min-height: 0;
+  align-self: start;
 }
 
 /* --- live panel ------------------------------------------------------------ */
 .live-panel {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   padding: 18px 20px 16px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 18px;
@@ -717,6 +750,23 @@ h3 {
     linear-gradient(162deg, var(--live-bg) 0%, var(--live-bg-deep) 100%);
   color: var(--live-ink);
   box-shadow: var(--shadow);
+}
+
+:root[data-theme="light"] .live-panel {
+  border-color: rgba(209, 58, 32, 0.28);
+}
+
+:root[data-theme="light"] .live-badge {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:root[data-theme="light"] .live-badge .live-dot {
+  background: var(--accent-ink);
+}
+
+:root[data-theme="light"] .live-row:hover {
+  background: rgba(209, 58, 32, 0.06);
 }
 
 .live-head {
@@ -782,9 +832,8 @@ h3 {
 
 .live-list {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   flex-direction: column;
-  justify-content: space-between;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -810,16 +859,38 @@ h3 {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.16s ease;
+  transition:
+    background 0.16s ease,
+    opacity 0.16s ease;
 }
 
 .live-row:hover {
   background: rgba(255, 255, 255, 0.07);
 }
 
+.live-row.is-selected {
+  background: var(--accent-soft);
+}
+
+.live-row.is-dimmed {
+  opacity: 0.45;
+}
+
 .live-list li + li .live-row {
   border-top: 1px solid var(--live-hairline);
+  border-radius: 0;
+}
+
+.live-list li:first-child .live-row {
+  border-radius: 10px 10px 0 0;
+}
+
+.live-list li:last-child .live-row {
   border-radius: 0 0 10px 10px;
+}
+
+.live-list li:only-child .live-row {
+  border-radius: 10px;
 }
 
 .live-row:focus-visible {
@@ -891,7 +962,7 @@ h3 {
 .bests-panel {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   padding: 18px 20px 16px;
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -932,7 +1003,6 @@ h3 {
 .bests-columns {
   margin-top: 13px;
   padding-bottom: 7px;
-  border-bottom: 1px solid var(--border);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.13em;
@@ -946,9 +1016,8 @@ h3 {
 
 .bests-list {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   flex-direction: column;
-  justify-content: space-between;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -972,7 +1041,19 @@ h3 {
 
 .bests-list li + li .bests-row {
   border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+.bests-list li:first-child .bests-row {
+  border-radius: 10px 10px 0 0;
+}
+
+.bests-list li:last-child .bests-row {
   border-radius: 0 0 10px 10px;
+}
+
+.bests-list li:only-child .bests-row {
+  border-radius: 10px;
 }
 
 .bests-row:hover {
@@ -1169,7 +1250,7 @@ h3 {
   gap: 16px;
   flex-wrap: wrap;
   width: 100%;
-  max-width: 1240px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 18px 24px 30px;
   border-top: 1px solid var(--border);
