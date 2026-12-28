@@ -224,6 +224,7 @@ function normalizeRecord(row) {
     date: recordedAt.split(/[ T]/)[0],
     score: asNumber(row.rankScore ?? row.score),
     rank: asNumber(row.rank),
+    leagueNumber: asNumber(row.leagueNumber),
     league: String(row.league || "").trim() || "Unranked",
   };
 }
@@ -297,9 +298,44 @@ function populateSeasonSelect() {
   );
   select.value = state.season;
   select.onchange = (event) => {
+    const previousPositions = capturePlayerCardPositions();
     state.season = event.target.value;
     render();
+    animatePlayerCardPositions(previousPositions);
   };
+}
+
+function capturePlayerCardPositions() {
+  return new Map(
+    ["liveList", "bestsList"].map((listId) => {
+      const positions = new Map();
+      for (const item of $(`#${listId}`).children) {
+        if (item.dataset.player)
+          positions.set(item.dataset.player, item.getBoundingClientRect().top);
+      }
+      return [listId, positions];
+    }),
+  );
+}
+
+function animatePlayerCardPositions(previousPositions) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  for (const [listId, positions] of previousPositions) {
+    for (const item of $(`#${listId}`).children) {
+      const player = item.dataset.player;
+      if (!player || !positions.has(player)) continue;
+      const offset = positions.get(player) - item.getBoundingClientRect().top;
+      if (Math.abs(offset) < 1 || typeof item.animate !== "function") continue;
+      item.animate(
+        [
+          { transform: `translateY(${offset}px)` },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 360, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    }
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -316,10 +352,18 @@ const hasMetric = (record) => Number.isFinite(record[state.metric]);
 function seasonBests(player) {
   const history = playerRecords(player);
   const scored = history.filter((record) => Number.isFinite(record.score));
+  const ranked = history.filter((record) =>
+    Number.isFinite(record.leagueNumber),
+  );
   return {
     latest: history.at(-1) || null,
     bestScore: scored.reduce(
       (best, record) => (!best || record.score > best.score ? record : best),
+      null,
+    ),
+    bestLeague: ranked.reduce(
+      (best, record) =>
+        !best || record.leagueNumber > best.leagueNumber ? record : best,
       null,
     ),
   };
@@ -1045,7 +1089,17 @@ function renderSeasonRun() {
   $("#runDay").textContent =
     `${state.season} · day ${Math.min(elapsed + 1, total)} of ${total}`;
   $("#runEnd").textContent = `Ends ${formatFullDay(end)}`;
-  $("#runFill").style.width = `${percent}%`;
+  const fill = $("#runFill");
+  fill.style.width = `${percent}%`;
+  if (!fill.dataset.initialAnimated) {
+    fill.dataset.initialAnimated = "true";
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      fill.animate([{ width: "0%" }, { width: `${percent}%` }], {
+        duration: 750,
+        easing: "ease-out",
+      });
+    }
+  }
   $("#runTrack").setAttribute("aria-valuenow", String(percent));
 }
 
@@ -1131,6 +1185,19 @@ function setFocus(player) {
   renderChart();
   renderLivePanel();
   renderPlayerCards();
+  const chart = $(".chart-wrap");
+  if (
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    typeof chart.animate === "function"
+  ) {
+    chart.animate(
+      [
+        { opacity: 0.55, transform: "translateY(5px)" },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 240, easing: "ease-out" },
+    );
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1170,9 +1237,13 @@ function buildLiveRow(player) {
   const division = divisionOfScore(record.score);
 
   const item = document.createElement("li");
+  item.dataset.player = player;
   const button = document.createElement("button");
   button.type = "button";
   button.className = "live-row";
+  if (state.focused === player) button.classList.add("is-selected");
+  if (state.focused && state.focused !== player)
+    button.classList.add("is-dimmed");
   button.setAttribute("aria-label", `Show every season for ${player}`);
 
   const name = document.createElement("span");
@@ -1239,9 +1310,10 @@ function renderPlayerCards() {
 }
 
 function buildBestsRow(player) {
-  const { latest, bestScore } = seasonBests(player);
+  const { latest, bestScore, bestLeague } = seasonBests(player);
 
   const item = document.createElement("li");
+  item.dataset.player = player;
   const row = document.createElement("button");
   row.type = "button";
   row.className = "bests-row";
@@ -1265,8 +1337,9 @@ function buildBestsRow(player) {
 
   const league = document.createElement("span");
   league.className = "bests-league";
-  league.textContent = latest?.league || "Unranked";
-  league.style.setProperty("--tier", tierColor(latest?.league));
+  const leagueName = bestLeague?.league || latest?.league || "Unranked";
+  league.textContent = leagueName;
+  league.style.setProperty("--tier", tierColor(leagueName));
 
   const scoreDate = document.createElement("span");
   scoreDate.className = "bests-date";
@@ -1335,10 +1408,8 @@ function applyTheme(theme) {
   }
 }
 
-$("#themeToggle").onclick = () => {
-  const next =
-    document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  applyTheme(next);
+function updateTheme(theme) {
+  applyTheme(theme);
   // Series hues and chart ink are CSS tokens, so everything colour-bearing is
   // redrawn to pick up the mode's own validated steps.
   if (state.records.length) {
@@ -1347,6 +1418,19 @@ $("#themeToggle").onclick = () => {
     renderLivePanel();
     renderPlayerCards();
     renderTable();
+  }
+}
+
+$("#themeToggle").onclick = () => {
+  const next =
+    document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  if (document.startViewTransition && !reducedMotion) {
+    document.startViewTransition(() => updateTheme(next));
+  } else {
+    updateTheme(next);
   }
 };
 applyTheme(
