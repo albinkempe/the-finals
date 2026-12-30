@@ -121,6 +121,8 @@ body {
 
 html {
   height: 100%;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
 
 body {
